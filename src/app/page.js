@@ -1,66 +1,174 @@
-import Image from "next/image";
-import styles from "./page.module.css";
+'use client';
 
-export default function Home() {
+/**
+ * page.js
+ * Main application page for the GST Invoice Calculator.
+ * Composes all components and manages the print flow.
+ */
+
+import { useState, useCallback, useEffect } from 'react';
+import Header from '@/components/Header';
+import Footer from '@/components/Footer';
+import InvoiceForm from '@/components/InvoiceForm';
+import InvoiceTable from '@/components/InvoiceTable';
+import InvoiceSummary from '@/components/InvoiceSummary';
+import ToastContainer from '@/components/Toast';
+import Button from '@/components/Button';
+import useInvoice from '@/hooks/useInvoice';
+import { formatCurrency } from '@/utils/calculations';
+
+export default function HomePage() {
+  const {
+    invoiceInfo,
+    products,
+    errors,
+    toasts,
+    subtotal,
+    totalGST,
+    grandTotal,
+    addProduct,
+    removeProduct,
+    updateProduct,
+    updateInvoiceInfo,
+    resetInvoice,
+    copyGrandTotal,
+    removeToast,
+    addToast,
+  } = useInvoice();
+
+  // ── Dark mode ────────────────────────────────────────
+  // Always start false to match server render, then sync from localStorage
+  const [darkMode, setDarkMode] = useState(false);
+
+  useEffect(() => {
+    const saved = localStorage.getItem('gst-calc-theme');
+    if (saved === 'dark') {
+      setDarkMode(true);
+      document.documentElement.setAttribute('data-theme', 'dark');
+    }
+  }, []);
+
+  const toggleDarkMode = useCallback(() => {
+    setDarkMode((prev) => {
+      const next = !prev;
+      document.documentElement.setAttribute(
+        'data-theme',
+        next ? 'dark' : 'light'
+      );
+      localStorage.setItem('gst-calc-theme', next ? 'dark' : 'light');
+      return next;
+    });
+  }, []);
+
+  // ── Reset with confirmation ──────────────────────────
+  const [showResetModal, setShowResetModal] = useState(false);
+
+  const handleResetClick = () => {
+    setShowResetModal(true);
+  };
+
+  const confirmReset = () => {
+    resetInvoice();
+    setShowResetModal(false);
+  };
+
+  const cancelReset = () => {
+    setShowResetModal(false);
+  };
+
+  // ── Print handler ────────────────────────────────────
+  const handlePrint = () => {
+    window.print();
+  };
+
   return (
-    <div className={styles.page}>
-      <main className={styles.main}>
-        <Image
-          className={styles.logo}
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className={styles.intro}>
-          <h1>To get started, edit the page.js file.</h1>
-          <p>
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+    <div className="app">
+      {/* Header — hidden in print */}
+      <Header darkMode={darkMode} onToggleDarkMode={toggleDarkMode} />
+
+      {/* Print-only header */}
+      <div className="print-header">
+        <h1 className="print-header__title">GST Invoice</h1>
+        <p className="print-header__subtitle">
+          {invoiceInfo.invoiceNumber} • {invoiceInfo.invoiceDate}
+          {invoiceInfo.customerName && ` • ${invoiceInfo.customerName}`}
+          {invoiceInfo.customerPhone && ` • ${invoiceInfo.customerPhone}`}
+        </p>
+      </div>
+
+      {/* Invoice Details */}
+      <InvoiceForm invoiceInfo={invoiceInfo} onUpdate={updateInvoiceInfo} />
+
+      {/* Products Table */}
+      <InvoiceTable
+        products={products}
+        errors={errors}
+        onUpdateProduct={updateProduct}
+        onRemoveProduct={removeProduct}
+        onAddProduct={addProduct}
+      />
+
+      {/* Summary */}
+      <InvoiceSummary
+        subtotal={subtotal}
+        totalGST={totalGST}
+        grandTotal={grandTotal}
+        onCopyGrandTotal={copyGrandTotal}
+      />
+
+      {/* Action Buttons — hidden in print */}
+      <div className="action-buttons no-print">
+        <Button
+          variant="danger"
+          size="md"
+          onClick={handleResetClick}
+          id="reset-btn"
+          icon="🔄"
+        >
+          Reset Invoice
+        </Button>
+        <Button
+          variant="primary"
+          size="md"
+          onClick={handlePrint}
+          id="print-btn"
+          icon="🖨️"
+        >
+          Print Invoice
+        </Button>
+      </div>
+
+      {/* Footer — hidden in print */}
+      <Footer />
+
+      {/* Print-only footer */}
+      <div className="print-footer">
+        <p>Generated by GST Invoice Calculator • Sarthak Jain</p>
+      </div>
+
+      {/* Toast notifications */}
+      <ToastContainer toasts={toasts} onRemove={removeToast} />
+
+      {/* Reset Confirmation Modal */}
+      {showResetModal && (
+        <div className="modal-overlay" onClick={cancelReset}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <h3 className="modal__title">Reset Invoice?</h3>
+            <p className="modal__message">
+              This will clear all invoice details and products. This action
+              cannot be undone.
+            </p>
+            <div className="modal__actions">
+              <Button variant="ghost" size="sm" onClick={cancelReset}>
+                Cancel
+              </Button>
+              <Button variant="danger" size="sm" onClick={confirmReset}>
+                Yes, Reset
+              </Button>
+            </div>
+          </div>
         </div>
-        <div className={styles.ctas}>
-          <a
-            className={styles.primary}
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className={styles.logo}
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className={styles.secondary}
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
+      )}
     </div>
   );
 }
